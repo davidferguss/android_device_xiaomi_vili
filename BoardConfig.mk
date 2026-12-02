@@ -17,6 +17,9 @@ TARGET_BOOTLOADER_BOARD_NAME := vili
 # HIDL
 DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/hidl/manifest.xml
 
+# Dolby Vision (experimental)
+include $(DEVICE_PATH)/dolbyvision/BoardConfigDolbyVision.mk
+
 # Firmware
 -include vendor/xiaomi/vili-firmware/BoardConfigVendor.mk
 

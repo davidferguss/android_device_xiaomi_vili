@@ -1,0 +1,5 @@
+# Dolby Vision post-processing runs on the GPU (libDecoderProcessor / GLES)
+allow mediacodec gpu_device:chr_file rw_file_perms;
+
+# dolby_vision.cfg lives in /vendor/etc
+r_dir_file(mediacodec, vendor_configs_file)

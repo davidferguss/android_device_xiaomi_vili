@@ -3,6 +3,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
+# Dolby Vision (experimental)
+# Inherited before sm8350-common so its media_codecs_lahaina.xml wins
+$(call inherit-product, $(LOCAL_PATH)/dolbyvision/dolbyvision.mk)
+
 # Inherit from sm8350-common
 $(call inherit-product, device/xiaomi/sm8350-common/common.mk)
 

@@ -1,0 +1,6 @@
+service vendor.dolby-vision-c2 /vendor/bin/hw/dolbycodec2
+    class hal
+    user mediacodec
+    group camera mediadrm drmrpc
+    ioprio rt 4
+    task_profiles ProcessCapacityHigh
