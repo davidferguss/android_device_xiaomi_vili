@@ -1,0 +1,40 @@
+From 328d8caa09fa6d1803220f104316a901e669c594 Mon Sep 17 00:00:00 2001
+From: Arian <arian.kulmer@web.de>
+Date: Fri, 4 Mar 2022 00:31:00 +0100
+Subject: [PATCH] hwc_display: Support dolby vision
+
+Change-Id: Ia73b7674d396de434272aeedf28245e417a1e5bb
+---
+ composer/hwc_display.cpp | 10 +++-------
+ 1 file changed, 3 insertions(+), 7 deletions(-)
+
+diff --git a/composer/hwc_display.cpp b/composer/hwc_display.cpp
+index b70e6d33..1062a1fc 100644
+--- a/composer/hwc_display.cpp
++++ b/composer/hwc_display.cpp
+@@ -1745,22 +1745,18 @@ HWC2::Error HWCDisplay::GetHdrCapabilities(uint32_t *out_num_types, int32_t *out
+ 
+   uint32_t num_types = 0;
+   if (fixed_info.hdr_plus_supported) {
+-    num_types = UINT32(Hdr::HDR10_PLUS) - 1;
++    num_types = UINT32(Hdr::HDR10_PLUS);
+   } else {
+-    num_types = UINT32(Hdr::HLG) - 1;
++    num_types = UINT32(Hdr::HLG);
+   }
+ 
+-  // We support HDR10, HLG and HDR10_PLUS.
++  // We support DOLBY_VISION, HDR10, HLG and HDR10_PLUS.
+   if (out_types == nullptr) {
+     *out_num_types = num_types;
+   } else {
+     uint32_t max_out_types = std::min(*out_num_types, num_types);
+     int32_t type = static_cast<int32_t>(Hdr::DOLBY_VISION);
+     for (int32_t i = 0; i < max_out_types; i++) {
+-      while (type == static_cast<int32_t>(Hdr::DOLBY_VISION) /* Skip list */) {
+-        // Skip the type
+-        type++;
+-      }
+       if (type > (num_types + 1)) {
+         break;
+       }

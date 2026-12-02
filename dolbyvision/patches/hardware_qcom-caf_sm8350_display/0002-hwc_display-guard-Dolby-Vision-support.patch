@@ -1,0 +1,91 @@
+From b34d29f89ef1a256033081c3b324fae86d43570e Mon Sep 17 00:00:00 2001
+From: Chenyang Zhong <zhongcy95@gmail.com>
+Date: Wed, 4 May 2022 08:39:57 -0400
+Subject: [PATCH] hwc_display: guard Dolby Vision support
+
+To enable Dolby Vision support in hwc, add the following to your
+BoardConfig.mk or BoardConfigCommon.mk
+
+SOONG_CONFIG_NAMESPACES += dolby_vision
+SOONG_CONFIG_dolby_vision += enabled
+SOONG_CONFIG_dolby_vision_enabled := true
+
+Signed-off-by: Chenyang Zhong <zhongcy95@gmail.com>
+Change-Id: Ic512456847d84a1f5af64ed9fb8c38d7de4e8970
+---
+ composer/Android.bp      | 21 ++++++++++++++++++++-
+ composer/hwc_display.cpp | 15 +++++++++++++++
+ 2 files changed, 35 insertions(+), 1 deletion(-)
+
+diff --git a/composer/Android.bp b/composer/Android.bp
+index 1e847ba4..1b1a8de7 100644
+--- a/composer/Android.bp
++++ b/composer/Android.bp
+@@ -1,9 +1,28 @@
+ composer_srcs = ["*.cpp"]
+ 
++soong_config_module_type {
++    name: "dolby_vision_cc_defaults",
++    module_type: "cc_defaults",
++    config_namespace: "dolby_vision",
++    bool_variables: ["enabled"],
++    properties: ["cflags"],
++}
++
++dolby_vision_cc_defaults {
++    name: "dolby_vision_defaults",
++    soong_config_variables: {
++        enabled: {
++            cflags: [
++                "-DTARGET_SUPPORTS_DOLBY_VISION",
++            ],
++        },
++    },
++}
++
+ cc_binary {
+ 
+     name: "vendor.qti.hardware.display.composer-service",
+-    defaults: ["qtidisplay_defaults"],
++    defaults: ["qtidisplay_defaults", "dolby_vision_defaults"],
+     sanitize: {
+         integer_overflow: true,
+     },
+diff --git a/composer/hwc_display.cpp b/composer/hwc_display.cpp
+index 1062a1fc..d664bbb7 100644
+--- a/composer/hwc_display.cpp
++++ b/composer/hwc_display.cpp
+@@ -1745,18 +1745,33 @@ HWC2::Error HWCDisplay::GetHdrCapabilities(uint32_t *out_num_types, int32_t *out
+ 
+   uint32_t num_types = 0;
+   if (fixed_info.hdr_plus_supported) {
++#ifdef TARGET_SUPPORTS_DOLBY_VISION
+     num_types = UINT32(Hdr::HDR10_PLUS);
+   } else {
+     num_types = UINT32(Hdr::HLG);
+   }
+ 
+   // We support DOLBY_VISION, HDR10, HLG and HDR10_PLUS.
++#else
++    num_types = UINT32(Hdr::HDR10_PLUS) - 1;
++  } else {
++    num_types = UINT32(Hdr::HLG) - 1;
++  }
++
++  // We support HDR10, HLG and HDR10_PLUS.
++#endif /* TARGET_SUPPORTS_DOLBY_VISION */
+   if (out_types == nullptr) {
+     *out_num_types = num_types;
+   } else {
+     uint32_t max_out_types = std::min(*out_num_types, num_types);
+     int32_t type = static_cast<int32_t>(Hdr::DOLBY_VISION);
+     for (int32_t i = 0; i < max_out_types; i++) {
++#ifndef TARGET_SUPPORTS_DOLBY_VISION
++      while (type == static_cast<int32_t>(Hdr::DOLBY_VISION) /* Skip list */) {
++        // Skip the type
++        type++;
++      }
++#endif /* TARGET_SUPPORTS_DOLBY_VISION */
+       if (type > (num_types + 1)) {
+         break;
+       }

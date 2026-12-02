@@ -1,0 +1,13 @@
+<manifest version="1.0" type="device">
+    <!--
+         Xiaomi Dolby Vision Codec2 store (dolbycodec2), registered by the
+         stock binary as "dolby". The instance is allowed by
+         framework_matrix_dolbyvision.xml.
+         "default" is QTI and "default1" is the Sony Dolby audio store.
+    -->
+    <hal format="hidl">
+        <name>android.hardware.media.c2</name>
+        <transport>hwbinder</transport>
+        <fqname>@1.0::IComponentStore/dolby</fqname>
+    </hal>
+</manifest>

@@ -1,0 +1,2 @@
+# Dolby Vision Codec2 store (stock label vendorcodec_exec does not exist here)
+/vendor/bin/hw/dolbycodec2                      u:object_r:mediacodec_exec:s0
