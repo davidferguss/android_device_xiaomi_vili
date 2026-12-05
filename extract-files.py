@@ -60,11 +60,18 @@ blob_fixups: blob_fixups_user_type = {
         .sig_replace('21 00 80 52 7c 00 00 94', '21 00 80 52 1F 20 03 D5'),
     # Dolby Vision (experimental): stock blobs are built for the Android 11 vendor ABI.
     # new ComponentStore: 0x108 -> 0x140 (the class is 0x120 bytes since Android 15)
+    # AHandler gained mLock & co. in Android 14: the blobs' AHandler subclasses
+    # overlap it and deliverMessage() deadlocks. Load the Android 13 foundation
+    # first so it wins symbol lookup for the whole process.
     'vendor/bin/hw/dolbycodec2': blob_fixup()
-        .sig_replace('00 21 80 52 94 00 00 94 E8 03 00 91', '00 28 80 52 94 00 00 94 E8 03 00 91'),
+        .sig_replace('00 21 80 52 94 00 00 94 E8 03 00 91', '00 28 80 52 94 00 00 94 E8 03 00 91')
+        .add_needed('libstagefright_foundation-v33.so'),
     # new GraphicBuffer: 0x100 -> 0xe00 (0xd30 bytes since Android 16, DependencyMonitor)
     ('vendor/lib64/c2.dolby.hevc.dec.so', 'vendor/lib64/c2.dolby.hevc.sec.dec.so'): blob_fixup()
-        .sig_replace('F4 03 00 AA 00 20 80 52', 'F4 03 00 AA 00 C0 81 52'),
+        .sig_replace('F4 03 00 AA 00 20 80 52', 'F4 03 00 AA 00 C0 81 52')
+        .replace_needed('libstagefright_foundation.so', 'libstagefright_foundation-v33.so'),
+    'vendor/lib64/libDecoderProcessor.so': blob_fixup()
+        .replace_needed('libstagefright_foundation.so', 'libstagefright_foundation-v33.so'),
     # old objcpy(WorkBundle*, ..., BufferPoolSender*)
     'vendor/lib64/c2.dolby.client.so': blob_fixup()
         .add_needed('libcodec2_hidl_shim.so'),
