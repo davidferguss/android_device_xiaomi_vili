@@ -4,5 +4,12 @@ ro.hardware.audio.primary=vili
 # Bluetooth
 bluetooth.device.default_name=Xiaomi 11T Pro
 
+# Fingerprint
+# Side-mounted (power button) sensor, FPC or Goodix depending on the unit.
+# Probe Goodix first: the fpc module can open on Goodix units. The detected
+# module is saved in persist.vendor.sys.fp.vendor and tried first afterwards.
+persist.vendor.fingerprint.type=side
+ro.vendor.fingerprint.modules=goodix,fpc
+
 # USB
 vendor.usb.product_string=Xiaomi 11T Pro
