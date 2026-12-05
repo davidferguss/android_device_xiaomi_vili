@@ -1,0 +1,12 @@
+[
+  {
+    "repository": "davidferguss/android_device_xiaomi_sm8350-common",
+    "target_path": "device/xiaomi/sm8350-common",
+    "branch": "pixel17"
+  },
+  {
+    "repository": "davidferguss/vendor_xiaomi_vili",
+    "target_path": "vendor/xiaomi/vili",
+    "branch": "pixel17"
+  }
+]
