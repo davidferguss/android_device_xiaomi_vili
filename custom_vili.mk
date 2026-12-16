@@ -6,6 +6,10 @@
 # Inherit from vili device
 $(call inherit-product, device/xiaomi/vili/device.mk)
 
+# SkylineUI (set before inheriting the common config, which reads it)
+SKYLINEUI_BUILD_TYPE := OFFICIAL
+SKYLINEUI_MAINTAINER := DavidGF
+
 # Inherit some common pixelos stuff.
 $(call inherit-product, vendor/custom/config/common_full_phone.mk)
 
