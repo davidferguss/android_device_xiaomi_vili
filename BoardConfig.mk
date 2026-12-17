@@ -19,6 +19,7 @@ DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/hidl/manifest.xml
 
 # Dolby Vision (experimental)
 include $(DEVICE_PATH)/dolbyvision/BoardConfigDolbyVision.mk
+include $(DEVICE_PATH)/powerinsight/sepolicy/SEPolicy.mk
 
 # Firmware
 -include vendor/xiaomi/vili-firmware/BoardConfigVendor.mk

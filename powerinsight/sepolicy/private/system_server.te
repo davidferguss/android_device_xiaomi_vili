@@ -1,0 +1,2 @@
+# PowerInsight
+add_service(system_server, power_insight_service);
