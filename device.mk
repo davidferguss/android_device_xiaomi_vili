@@ -10,6 +10,9 @@ $(call inherit-product, $(LOCAL_PATH)/dolbyvision/dolbyvision.mk)
 # Inherit from sm8350-common
 $(call inherit-product, device/xiaomi/sm8350-common/common.mk)
 
+PRODUCT_COPY_FILES += \
+    device/xiaomi/vili/display/hdr.xml:$(TARGET_COPY_OUT_VENDOR)/etc/displayconfig/display_id_4630946545580055170.xml
+
 # Fingerprint
 PRODUCT_PACKAGES += \
     vendor.xiaomi.hardware.fx.tunnel@1.0.vendor

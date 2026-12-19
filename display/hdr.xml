@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<displayConfiguration>
+    <hdrBrightnessConfig>
+        <brightnessMap/>
+        <brightnessIncreaseDebounceMillis>1000</brightnessIncreaseDebounceMillis>
+        <brightnessDecreaseDebounceMillis>1000</brightnessDecreaseDebounceMillis>
+        <screenBrightnessRampIncrease>0.04</screenBrightnessRampIncrease>
+        <screenBrightnessRampDecrease>0.04</screenBrightnessRampDecrease>
+        <minimumHdrPercentOfScreenForNbm>0.50</minimumHdrPercentOfScreenForNbm>
+        <minimumHdrPercentOfScreenForHbm>1.0</minimumHdrPercentOfScreenForHbm>
+        <allowInLowPowerMode>false</allowInLowPowerMode>
+        <sdrHdrRatioMap>
+            <point><first>4.5</first><second>1.0</second></point>
+            <point><first>30</first><second>1.0</second></point>
+            <point><first>100</first><second>1.15</second></point>
+            <point><first>200</first><second>1.15</second></point>
+            <point><first>400</first><second>1.0</second></point>
+            <point><first>1000</first><second>1.0</second></point>
+        </sdrHdrRatioMap>
+    </hdrBrightnessConfig>
+</displayConfiguration>
