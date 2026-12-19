@@ -8,5 +8,10 @@
     "repository": "davidferguss/vendor_xiaomi_vili",
     "target_path": "vendor/xiaomi/vili",
     "branch": "skylineui-A17"
+  },
+  {
+    "repository": "davidferguss/proprietary_vendor_xiaomi_camera",
+    "target_path": "vendor/xiaomi/camera",
+    "branch": "skylineui-A17"
   }
 ]
