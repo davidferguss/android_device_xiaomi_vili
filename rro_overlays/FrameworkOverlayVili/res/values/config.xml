@@ -355,6 +355,19 @@
         <item>63</item>
     </integer-array>
 
+    <!-- Hold 60 Hz in the low zone: switching rates there changes the
+         panel brightness visibly -->
+    <integer name="config_defaultRefreshRateInZone">60</integer>
+
+    <!-- High zone: hold 120 Hz in direct sunlight (lux only) -->
+    <integer-array name="config_highDisplayBrightnessThresholdsOfFixedRefreshRate">
+        <item>-1</item>
+    </integer-array>
+    <integer-array name="config_highAmbientBrightnessThresholdsOfFixedRefreshRate">
+        <item>4000</item>
+    </integer-array>
+    <integer name="config_fixedRefreshRateInHighZone">120</integer>
+
     <!-- An array of arrays of side fingerprint sensor properties relative to each display.
          Note: this value is temporary and is expected to be queried directly
          from the HAL in the future. -->
