@@ -8,10 +8,10 @@
 
 vili_apply_patches() (
     local top="$(gettop 2>/dev/null || pwd)"
-    local patches_dir="${top}/device/xiaomi/vili/dolbyvision/patches"
+    local vili="${top}/device/xiaomi/vili"
     local dir project patch subject
 
-    for dir in "${patches_dir}"/*/; do
+    for dir in "${vili}"/dolbyvision/patches/*/ "${vili}"/patches/*/; do
         [ -d "${dir}" ] || continue
         # hardware_qcom-caf_sm8350_display -> hardware/qcom-caf/sm8350/display
         project="$(basename "${dir}" | sed 's|_|/|g')"

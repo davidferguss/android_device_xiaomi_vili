@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: davidferguss <175366074+davidferguss@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 21:27:56 -0500
+Subject: [PATCH] RIL: Send signal thresholds one by one on radio HAL 1.5
+
+For internal requests on the HIDL 1.5 network HAL, send each signal
+threshold in its own SET_SIGNAL_STRENGTH_REPORTING_CRITERIA request and
+skip the Ec/No measurement type, as needed by the vili modem.
+---
+ src/java/com/android/internal/telephony/RIL.java | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/java/com/android/internal/telephony/RIL.java b/src/java/com/android/internal/telephony/RIL.java
+index afb99056ee..58b3cb68a9 100644
+--- a/src/java/com/android/internal/telephony/RIL.java
++++ b/src/java/com/android/internal/telephony/RIL.java
+@@ -4037,6 +4037,21 @@ public class RIL extends BaseCommands implements CommandsInterface {
+             return;
+         }
+ 
++        if (result == null && !networkProxy.isAidl()
++                && RADIO_HAL_VERSION_1_5.equals(getHalVersion(HAL_SERVICE_NETWORK))) {
++            for (SignalThresholdInfo info : signalThresholdInfos) {
++                if (info.getSignalMeasurementType()
++                        != SignalThresholdInfo.SIGNAL_MEASUREMENT_TYPE_ECNO) {
++                    sendSignalStrengthReportingCriteria(networkProxy, List.of(info), null);
++                }
++            }
++            return;
++        }
++        sendSignalStrengthReportingCriteria(networkProxy, signalThresholdInfos, result);
++    }
++
++    private void sendSignalStrengthReportingCriteria(RadioNetworkProxy networkProxy,
++            List<SignalThresholdInfo> signalThresholdInfos, @Nullable Message result) {
+         RILRequest rr = obtainRequest(RIL_REQUEST_SET_SIGNAL_STRENGTH_REPORTING_CRITERIA, result,
+                 mRILDefaultWorkSource);
+ 
+-- 
+2.56.1
+

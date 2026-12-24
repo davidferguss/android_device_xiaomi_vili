@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: davidferguss <175366074+davidferguss@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 21:27:49 -0500
+Subject: [PATCH] thermal: Use xo_therm as the skin sensor on vili
+
+On SM8350 (soc 415) vili exposes the skin thermistor as xo_therm instead of
+xo-therm-usr. Use that zone for the SKIN sensor and skip writing trip points
+when the zone has no trip file.
+---
+ thermalCommon.cpp | 7 +++++++
+ thermalConfig.cpp | 8 ++++++++
+ 2 files changed, 15 insertions(+)
+
+diff --git a/thermalCommon.cpp b/thermalCommon.cpp
+index d45fa44..b470013 100644
+--- a/thermalCommon.cpp
++++ b/thermalCommon.cpp
+@@ -41,6 +41,8 @@ SPDX-License-Identifier: BSD-3-Clause-Clear */
+ #include <fstream>
+ 
+ #include <android-base/logging.h>
++#include <cerrno>
++#include <unistd.h>
+ #include "thermalCommon.h"
+ 
+ #define MAX_LENGTH		50
+@@ -555,6 +557,11 @@ void ThermalCommon::initThreshold(struct therm_sensor& sensor)
+ 	int next_trip, curr_trip, hyst_temp = 0;
+ 
+ 	LOG(DEBUG) << "Entering " <<__func__;
++	if (sensor.t.type == TemperatureType::SKIN && sensor.sensor_name == "xo_therm") {
++		snprintf(file_name, sizeof(file_name), TRIP_FILE_FORMAT, sensor.tzn);
++		if (access(file_name, F_OK) != 0 && errno == ENOENT)
++			return;
++	}
+ 	if (!sensor.positiveThresh) {
+ 		LOG(ERROR) << "negative temperature ramp for sensor:"<<
+ 			sensor.t.name;
+diff --git a/thermalConfig.cpp b/thermalConfig.cpp
+index 6a268fa..c4b2c7b 100644
+--- a/thermalConfig.cpp
++++ b/thermalConfig.cpp
+@@ -39,6 +39,7 @@ SPDX-License-Identifier: BSD-3-Clause-Clear */
+ 
+ #include <unordered_map>
+ #include <android-base/logging.h>
++#include <android-base/properties.h>
+ #include <aidl/android/hardware/thermal/BnThermal.h>
+ #include <utility>
+ 
+@@ -2788,6 +2789,13 @@ std::vector<std::string> cpu_sensors_cliffs = {
+ 
+ 		if (msm_soc_specific.find(socID) != msm_soc_specific.end()) {
+ 			targetConf = (msm_soc_specific.find(socID))->second;
++			if (socID == 415 && ::android::base::GetProperty("ro.product.vendor.device", "") == "vili") {
++				for (auto& sensor : targetConf) {
++					if (sensor.type == TemperatureType::SKIN && sensor.sensor_list.size() == 1 &&
++					    sensor.sensor_list.front() == "xo-therm-usr")
++						sensor.sensor_list.front() = "xo_therm";
++				}
++			}
+ 			conf.insert(conf.end(), targetConf.begin(),
+ 					targetConf.end());
+ 		}
+-- 
+2.56.1
+
