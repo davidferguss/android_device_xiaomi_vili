@@ -51,3 +51,9 @@ TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 
 # Include proprietary files
 include vendor/xiaomi/vili/BoardConfigVendor.mk
+
+# Charging control
+# night_charging holds the battery while the charger feeds the phone.
+# Set here because sm8350-common sets its own path from the product config.
+$(call soong_config_set,lineage_health,charging_control_charging_path,/sys/class/qcom-battery/night_charging)
+$(call soong_config_set_bool,lineage_health,charging_control_supports_bypass,true)
