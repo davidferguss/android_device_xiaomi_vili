@@ -1,0 +1,641 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: davidferguss <175366074+davidferguss@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:55:13 -0500
+Subject: [PATCH] GameBar: Add bypass charging to the quick actions
+
+Long press opens a panel to run the phone from the charger while the
+battery neither charges nor discharges. The app sets
+sys.gamebar.charge_bypass and init writes night_charging, so it needs no
+access to vendor sysfs. Measured on vili: 0 mA battery current with the
+charger still feeding the phone.
+
+Wired charger only and never below 20%. Charging resumes when unplugged,
+5 minutes after the screen turns off, when the game closes, or if
+GameBar died with bypass on.
+---
+ gamebar.mk                                    |   6 +-
+ init/Android.bp                               |   8 +-
+ init/init.gamebar.bypass.rc                   |  10 ++
+ res/values-es/strings.xml                     |  19 +++
+ res/values/arrays.xml                         |   2 +
+ res/values/strings.xml                        |  12 ++
+ sepolicy/private/gamebar_app.te               |   3 +
+ sepolicy/private/property.te                  |   1 +
+ sepolicy/private/property_contexts            |   2 +
+ sepolicy/vendor/init.te                       |   3 +
+ .../android/gamebar/ChargeBypassController.kt | 148 ++++++++++++++++
+ src/com/android/gamebar/GameBar.kt            |  23 ++-
+ .../android/gamebar/GameBarMonitorService.kt  |   1 +
+ .../android/gamebar/GameBarSettingsScreen.kt  |   5 +-
+ src/com/android/gamebar/PresetManager.kt      |   2 +-
+ .../android/gamebar/QuickActionsOverlay.kt    | 158 ++++++++++++++++++
+ 16 files changed, 394 insertions(+), 9 deletions(-)
+ create mode 100644 init/init.gamebar.bypass.rc
+ create mode 100644 res/values-es/strings.xml
+ create mode 100644 sepolicy/private/property.te
+ create mode 100644 sepolicy/private/property_contexts
+ create mode 100644 sepolicy/vendor/init.te
+ create mode 100644 src/com/android/gamebar/ChargeBypassController.kt
+ create mode 100644 src/com/android/gamebar/QuickActionsOverlay.kt
+
+diff --git a/gamebar.mk b/gamebar.mk
+index 48b0f47..3d18e4c 100644
+--- a/gamebar.mk
++++ b/gamebar.mk
+@@ -12,4 +12,8 @@ PRODUCT_PACKAGES += \
+     init.gamebar.rc
+ 
+ # Gamebar sepolicy
+-include packages/apps/GameBar/sepolicy/SEPolicy.mk
+\ No newline at end of file
++include packages/apps/GameBar/sepolicy/SEPolicy.mk
++
++# Bypass charging trigger (sys.gamebar.charge_bypass)
++PRODUCT_PACKAGES += \
++    init.gamebar.bypass.rc
+diff --git a/init/Android.bp b/init/Android.bp
+index d9c242c..2a171cc 100644
+--- a/init/Android.bp
++++ b/init/Android.bp
+@@ -8,4 +8,10 @@ prebuilt_etc {
+     src: "init.gamebar.rc",
+     sub_dir: "init",
+     vendor: true,
+-}
+\ No newline at end of file
++}
++prebuilt_etc {
++    name: "init.gamebar.bypass.rc",
++    src: "init.gamebar.bypass.rc",
++    sub_dir: "init",
++    system_ext_specific: true,
++}
+diff --git a/init/init.gamebar.bypass.rc b/init/init.gamebar.bypass.rc
+new file mode 100644
+index 0000000..dbb0484
+--- /dev/null
++++ b/init/init.gamebar.bypass.rc
+@@ -0,0 +1,10 @@
++# Bypass charging for the GameBar quick actions.
++# With night_charging set the charger firmware stops charging and feeds
++# the phone from the charger; input_suspend would cut the charger off and
++# drain the battery instead.
++
++on property:sys.gamebar.charge_bypass=1
++    write /sys/class/qcom-battery/night_charging 1
++
++on property:sys.gamebar.charge_bypass=0
++    write /sys/class/qcom-battery/night_charging 0
+diff --git a/res/values-es/strings.xml b/res/values-es/strings.xml
+new file mode 100644
+index 0000000..2082c26
+--- /dev/null
++++ b/res/values-es/strings.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: 2026 davidferguss
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- Acciones rápidas (carga bypass) -->
++    <string name="quick_actions_title">Acciones rápidas</string>
++    <string name="quick_actions_close">✕ Cerrar</string>
++    <string name="quick_action_bypass">Carga bypass</string>
++    <string name="quick_action_off">Desactivado</string>
++    <string name="quick_action_bypass_on">Activado: funciona con el cargador, la batería no se usa</string>
++    <string name="bypass_on">Carga bypass activada</string>
++    <string name="bypass_off">Carga bypass desactivada</string>
++    <string name="bypass_off_game">Carga bypass desactivada: juego cerrado</string>
++    <string name="bypass_off_screen">Carga bypass desactivada: pantalla apagada 5 minutos</string>
++    <string name="bypass_not_plugged">Conecta primero un cargador con cable</string>
++    <string name="bypass_low_battery">Necesita al menos un 20 % de batería</string>
++</resources>
+diff --git a/res/values/arrays.xml b/res/values/arrays.xml
+index 8881f21..5f38595 100644
+--- a/res/values/arrays.xml
++++ b/res/values/arrays.xml
+@@ -87,6 +87,7 @@
+         <item>Take Screenshot</item>
+         <item>Start/Stop Screen Record</item>
+         <item>Load Preset (Quick)</item>
++        <item>Quick Actions (Bypass charging)</item>
+     </string-array>
+     <string-array name="gesture_function_values">
+         <item>no_action</item>
+@@ -96,6 +97,7 @@
+         <item>take_screenshot</item>
+         <item>screen_record</item>
+         <item>load_preset</item>
++        <item>quick_actions</item>
+     </string-array>
+ 
+     <!-- Long press timeouts -->
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index d7ed3c3..11ab08c 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -162,4 +162,16 @@
+     <string name="fps_record_empty">No FPS record sessions found</string>
+     <string name="fps_record_stats_title">Session Summary</string>
+ 
++    <!-- Quick actions (bypass charging) -->
++    <string name="quick_actions_title">Quick actions</string>
++    <string name="quick_actions_close">✕ Close</string>
++    <string name="quick_action_bypass">Bypass charging</string>
++    <string name="quick_action_off">Off</string>
++    <string name="quick_action_bypass_on">On: running from the charger, battery on hold</string>
++    <string name="bypass_on">Bypass charging on</string>
++    <string name="bypass_off">Bypass charging off</string>
++    <string name="bypass_off_game">Bypass charging off: game closed</string>
++    <string name="bypass_off_screen">Bypass charging off: screen off for 5 minutes</string>
++    <string name="bypass_not_plugged">Plug in a wired charger first</string>
++    <string name="bypass_low_battery">Needs at least 20% battery</string>
+ </resources>
+diff --git a/sepolicy/private/gamebar_app.te b/sepolicy/private/gamebar_app.te
+index 070c03e..aaa1000 100644
+--- a/sepolicy/private/gamebar_app.te
++++ b/sepolicy/private/gamebar_app.te
+@@ -34,3 +34,6 @@ r_dir_file(gamebar_app, sysfs_thermal)
+ allow gamebar_app sysfs_thermal:file { read open };
+ allow gamebar_app proc_stat:file r_file_perms;
+ allow gamebar_app system_server:binder { call transfer };
++
++# Bypass charging: the app flips the property, init writes the charger node.
++set_prop(gamebar_app, gamebar_charge_bypass_prop)
+diff --git a/sepolicy/private/property.te b/sepolicy/private/property.te
+new file mode 100644
+index 0000000..86b3961
+--- /dev/null
++++ b/sepolicy/private/property.te
+@@ -0,0 +1 @@
++system_internal_prop(gamebar_charge_bypass_prop)
+diff --git a/sepolicy/private/property_contexts b/sepolicy/private/property_contexts
+new file mode 100644
+index 0000000..f79c79e
+--- /dev/null
++++ b/sepolicy/private/property_contexts
+@@ -0,0 +1,2 @@
++# GameBar bypass charging
++sys.gamebar.charge_bypass u:object_r:gamebar_charge_bypass_prop:s0 exact bool
+diff --git a/sepolicy/vendor/init.te b/sepolicy/vendor/init.te
+new file mode 100644
+index 0000000..85dbc6e
+--- /dev/null
++++ b/sepolicy/vendor/init.te
+@@ -0,0 +1,3 @@
++# init.gamebar.bypass.rc writes night_charging for bypass charging.
++allow init vendor_sysfs_battery_supply:dir search;
++allow init vendor_sysfs_battery_supply:file w_file_perms;
+diff --git a/src/com/android/gamebar/ChargeBypassController.kt b/src/com/android/gamebar/ChargeBypassController.kt
+new file mode 100644
+index 0000000..88aa3d7
+--- /dev/null
++++ b/src/com/android/gamebar/ChargeBypassController.kt
+@@ -0,0 +1,148 @@
++/*
++ * SPDX-FileCopyrightText: 2026 davidferguss
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.gamebar
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.os.BatteryManager
++import android.os.Handler
++import android.os.Looper
++import android.os.SystemProperties
++import android.util.Log
++import android.widget.Toast
++
++/**
++ * Bypass charging while gaming: the phone keeps running from the charger
++ * but the battery neither charges nor discharges.
++ *
++ * The app only flips [PROP]; an init trigger writes the charger node, so
++ * no app domain needs write access to vendor sysfs.
++ *
++ * Safety rules, modelled on the Resurrection Remix bypass charge service:
++ *  - only with a wired charger plugged in, and switched off when unplugged;
++ *  - never below [MIN_LEVEL] percent;
++ *  - charging resumes [SCREEN_OFF_TIMEOUT_MS] after the screen turns off;
++ *  - charging resumes when the GameBar overlay goes away (game closed).
++ */
++object ChargeBypassController {
++
++    private const val TAG = "GameBarBypass"
++    private const val PROP = "sys.gamebar.charge_bypass"
++    const val MIN_LEVEL = 20
++    private const val SCREEN_OFF_TIMEOUT_MS = 5 * 60 * 1000L
++
++    private val handler = Handler(Looper.getMainLooper())
++    private var appContext: Context? = null
++    private var receiverRegistered = false
++
++    private val screenOffRunnable = Runnable {
++        appContext?.let { disable(it, R.string.bypass_off_screen) }
++    }
++
++    private val receiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context, intent: Intent) {
++            when (intent.action) {
++                Intent.ACTION_BATTERY_CHANGED -> {
++                    val reason = blockReason(intent)
++                    if (reason != 0) disable(context, reason)
++                }
++                Intent.ACTION_SCREEN_OFF ->
++                    handler.postDelayed(screenOffRunnable, SCREEN_OFF_TIMEOUT_MS)
++                Intent.ACTION_SCREEN_ON ->
++                    handler.removeCallbacks(screenOffRunnable)
++            }
++        }
++    }
++
++    fun isActive(): Boolean = SystemProperties.getBoolean(PROP, false)
++
++    /**
++     * Resumes charging if a previous GameBar process died with bypass on:
++     * nothing would be watching the charger, level or screen anymore.
++     */
++    fun clearStale() {
++        if (isActive() && !receiverRegistered) setProp(false)
++    }
++
++    /** Returns 0 when bypass may run, otherwise the string id of the reason it can't. */
++    fun blockReason(context: Context): Int {
++        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
++            ?: return R.string.bypass_not_plugged
++        return blockReason(battery)
++    }
++
++    private fun blockReason(battery: Intent): Int {
++        val plugged = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
++        if (plugged and (BatteryManager.BATTERY_PLUGGED_AC or BatteryManager.BATTERY_PLUGGED_USB) == 0) {
++            return R.string.bypass_not_plugged
++        }
++        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
++        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
++        if (level < 0 || scale <= 0 || level * 100 / scale < MIN_LEVEL) {
++            return R.string.bypass_low_battery
++        }
++        return 0
++    }
++
++    /** Toggles bypass and returns the new state. */
++    fun toggle(context: Context): Boolean {
++        if (isActive()) {
++            disable(context, R.string.bypass_off)
++            return false
++        }
++        return enable(context)
++    }
++
++    fun enable(context: Context): Boolean {
++        val ctx = context.applicationContext
++        val reason = blockReason(ctx)
++        if (reason != 0) {
++            Toast.makeText(ctx, reason, Toast.LENGTH_SHORT).show()
++            return false
++        }
++        appContext = ctx
++        if (!receiverRegistered) {
++            val filter = IntentFilter().apply {
++                addAction(Intent.ACTION_BATTERY_CHANGED)
++                addAction(Intent.ACTION_SCREEN_OFF)
++                addAction(Intent.ACTION_SCREEN_ON)
++            }
++            ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
++            receiverRegistered = true
++        }
++        setProp(true)
++        Toast.makeText(ctx, R.string.bypass_on, Toast.LENGTH_SHORT).show()
++        return true
++    }
++
++    fun disable(context: Context, messageRes: Int = 0) {
++        val ctx = context.applicationContext
++        handler.removeCallbacks(screenOffRunnable)
++        if (receiverRegistered) {
++            try {
++                ctx.unregisterReceiver(receiver)
++            } catch (e: IllegalArgumentException) {
++                Log.w(TAG, "Receiver already unregistered")
++            }
++            receiverRegistered = false
++        }
++        if (isActive()) {
++            setProp(false)
++            if (messageRes != 0) Toast.makeText(ctx, messageRes, Toast.LENGTH_SHORT).show()
++        }
++    }
++
++    private fun setProp(on: Boolean) {
++        try {
++            SystemProperties.set(PROP, if (on) "1" else "0")
++            Log.i(TAG, "Bypass charging ${if (on) "on" else "off"}")
++        } catch (e: RuntimeException) {
++            Log.e(TAG, "Failed to set $PROP", e)
++        }
++    }
++}
+diff --git a/src/com/android/gamebar/GameBar.kt b/src/com/android/gamebar/GameBar.kt
+index 7efd67d..a3ffb04 100644
+--- a/src/com/android/gamebar/GameBar.kt
++++ b/src/com/android/gamebar/GameBar.kt
+@@ -93,6 +93,7 @@ class GameBar private constructor(context: Context) {
+     init {
+         // Initialize config with context
+         GameBarConfig.init(context)
++        ChargeBypassController.clearStale()
+     }
+ 
+     private var overlayView: View? = null
+@@ -145,7 +146,7 @@ class GameBar private constructor(context: Context) {
+     private var singleTapFunction = "toggle_format"
+     private var doubleTapEnabled = true
+     private var doubleTapFunction = "toggle_fps_logging"
+-    private var longPressFunction = "load_preset"
++    private var longPressFunction = "quick_actions"
+     private var bgDrawable: GradientDrawable? = null
+     
+     private var isRecorderBound = false
+@@ -233,6 +234,9 @@ class GameBar private constructor(context: Context) {
+             "load_preset" -> {
+                 showPresetQuickLoader()
+             }
++            "quick_actions" -> {
++                QuickActionsOverlay.getInstance(context).show()
++            }
+         }
+     }
+ 
+@@ -288,7 +292,7 @@ class GameBar private constructor(context: Context) {
+         longPressFunction = sanitizeGestureFunction(
+             prefs = prefs,
+             key = "game_bar_longpress_function",
+-            defaultValue = "load_preset"
++            defaultValue = "quick_actions"
+         )
+ 
+         updateSplitMode(prefs.getString("game_bar_split_mode", "side_by_side") ?: "side_by_side")
+@@ -346,7 +350,7 @@ class GameBar private constructor(context: Context) {
+     fun show() {
+         // Force cleanup any existing overlay before showing new one
+         if (isShowing) {
+-            hide()
++            hide(endSession = false)
+         }
+         
+         // Double check to make sure no overlay view exists
+@@ -535,7 +539,12 @@ class GameBar private constructor(context: Context) {
+         }
+     }
+ 
+-    fun hide() {
++    /**
++     * @param endSession false when the overlay is only being redrawn (show(),
++     * preset reload); true when it really goes away, which also ends the
++     * in-game quick actions such as bypass charging.
++     */
++    fun hide(endSession: Boolean = true) {
+         // Set showing to false first to prevent any further operations
+         isShowing = false
+         
+@@ -565,6 +574,12 @@ class GameBar private constructor(context: Context) {
+         layoutChanged = true // Mark layout as changed
+         
+         unbindScreenRecorder()
++
++        if (endSession) {
++            // Leaving the game: close the quick actions and let the battery charge again.
++            QuickActionsOverlay.getInstance(context).hide()
++            ChargeBypassController.disable(context, R.string.bypass_off_game)
++        }
+     }
+     
+     fun cleanup() {
+diff --git a/src/com/android/gamebar/GameBarMonitorService.kt b/src/com/android/gamebar/GameBarMonitorService.kt
+index df64742..fadafe3 100644
+--- a/src/com/android/gamebar/GameBarMonitorService.kt
++++ b/src/com/android/gamebar/GameBarMonitorService.kt
+@@ -30,6 +30,7 @@ class GameBarMonitorService : Service() {
+ 
+     override fun onCreate() {
+         super.onCreate()
++        ChargeBypassController.clearStale()
+         handler = Handler(Looper.getMainLooper())
+         monitorRunnable = object : Runnable {
+             override fun run() {
+diff --git a/src/com/android/gamebar/GameBarSettingsScreen.kt b/src/com/android/gamebar/GameBarSettingsScreen.kt
+index af188d7..a75c82e 100644
+--- a/src/com/android/gamebar/GameBarSettingsScreen.kt
++++ b/src/com/android/gamebar/GameBarSettingsScreen.kt
+@@ -106,7 +106,7 @@ fun GameBarSettingsScreen(
+         val gameBar = GameBar.getInstance(context)
+         gameBar.applyPreferences()
+         if (rebuild && GameBar.isShowing()) {
+-            gameBar.hide()
++            gameBar.hide(endSession = false)
+             gameBar.show()
+         }
+     }
+@@ -193,7 +193,7 @@ fun GameBarSettingsScreen(
+     var doubleTapEnable by remember { mutableStateOf(prefs.getBoolean("game_bar_doubletap_enable", true)) }
+     var doubleTapFunction by remember { mutableStateOf(readGestureAction("game_bar_doubletap_function", "toggle_fps_logging")) }
+     var longPressEnable by remember { mutableStateOf(prefs.getBoolean("game_bar_longpress_enable", true)) }
+-    var longPressFunction by remember { mutableStateOf(readGestureAction("game_bar_longpress_function", "load_preset")) }
++    var longPressFunction by remember { mutableStateOf(readGestureAction("game_bar_longpress_function", "quick_actions")) }
+     var longPressTimeout by remember { mutableStateOf(prefs.getString("game_bar_longpress_timeout", "500") ?: "500") }
+ 
+     val fpsDisplayOptions = listOf(
+@@ -221,6 +221,7 @@ fun GameBarSettingsScreen(
+         SelectOption("take_screenshot", "Take Screenshot"),
+         SelectOption("screen_record", "Start/Stop Screen Record"),
+         SelectOption("load_preset", "Load Preset (Quick)"),
++        SelectOption("quick_actions", "Quick Actions (Bypass charging)"),
+     )
+     val longPressOptions = listOf(
+         SelectOption("500", "0.5 seconds"),
+diff --git a/src/com/android/gamebar/PresetManager.kt b/src/com/android/gamebar/PresetManager.kt
+index a2ca525..a26a5d0 100644
+--- a/src/com/android/gamebar/PresetManager.kt
++++ b/src/com/android/gamebar/PresetManager.kt
+@@ -176,7 +176,7 @@ class PresetManager private constructor(private val context: Context) {
+                 val gameBar = GameBar.getInstance(context)
+                 gameBar.applyPreferences()
+                 if (GameBar.isShowing()) {
+-                    gameBar.hide()
++                    gameBar.hide(endSession = false)
+                     gameBar.show()
+                 }
+             }
+diff --git a/src/com/android/gamebar/QuickActionsOverlay.kt b/src/com/android/gamebar/QuickActionsOverlay.kt
+new file mode 100644
+index 0000000..68c43fc
+--- /dev/null
++++ b/src/com/android/gamebar/QuickActionsOverlay.kt
+@@ -0,0 +1,158 @@
++/*
++ * SPDX-FileCopyrightText: 2026 davidferguss
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.gamebar
++
++import android.content.Context
++import android.graphics.Color
++import android.graphics.PixelFormat
++import android.graphics.Typeface
++import android.graphics.drawable.GradientDrawable
++import android.util.Log
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import android.view.WindowManager
++import android.widget.LinearLayout
++import android.widget.TextView
++
++/**
++ * Floating panel with in-game toggles: bypass charging.
++ */
++class QuickActionsOverlay private constructor(private val context: Context) {
++
++    private val windowManager = context.getSystemService(WindowManager::class.java)
++    private var overlayView: View? = null
++    private var bypassStatus: TextView? = null
++
++    fun show() {
++        if (overlayView != null) {
++            hide()
++            return
++        }
++
++        val container = LinearLayout(context).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(dp(16), dp(16), dp(16), dp(8))
++            background = GradientDrawable().apply {
++                setColor(Color.parseColor("#E0000000"))
++                cornerRadius = dp(12).toFloat()
++            }
++        }
++
++        container.addView(TextView(context).apply {
++            setText(R.string.quick_actions_title)
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
++            setTextColor(Color.WHITE)
++            typeface = Typeface.DEFAULT_BOLD
++            gravity = Gravity.CENTER
++            setPadding(0, 0, 0, dp(12))
++        })
++
++        container.addView(createRow(R.string.quick_action_bypass) { status ->
++            bypassStatus = status
++            ChargeBypassController.toggle(context)
++            refresh()
++        })
++
++        container.addView(TextView(context).apply {
++            setText(R.string.quick_actions_close)
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++            setTextColor(Color.parseColor("#FF5252"))
++            gravity = Gravity.CENTER
++            setPadding(dp(12), dp(12), dp(12), dp(12))
++            setOnClickListener { hide() }
++        })
++
++        container.setOnTouchListener { _, event ->
++            if (event.action == MotionEvent.ACTION_OUTSIDE) {
++                hide()
++                true
++            } else {
++                false
++            }
++        }
++
++        val params = WindowManager.LayoutParams(
++            WindowManager.LayoutParams.WRAP_CONTENT,
++            WindowManager.LayoutParams.WRAP_CONTENT,
++            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
++            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
++                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
++            PixelFormat.TRANSLUCENT
++        ).apply { gravity = Gravity.CENTER }
++
++        overlayView = container
++        windowManager.addView(container, params)
++        refresh()
++    }
++
++    fun hide() {
++        overlayView?.let {
++            try {
++                windowManager.removeView(it)
++            } catch (e: Exception) {
++                Log.w(TAG, "Overlay already removed")
++            }
++        }
++        overlayView = null
++        bypassStatus = null
++    }
++
++    private fun createRow(titleRes: Int, onClick: (TextView) -> Unit): View {
++        val status = TextView(context).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
++            setTextColor(Color.parseColor("#B0FFFFFF"))
++            setPadding(0, dp(2), 0, 0)
++        }
++        return LinearLayout(context).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(dp(12), dp(10), dp(12), dp(10))
++            background = GradientDrawable().apply {
++                setColor(Color.parseColor("#40FFFFFF"))
++                cornerRadius = dp(8).toFloat()
++            }
++            layoutParams = LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.WRAP_CONTENT)
++                .apply { setMargins(0, dp(4), 0, dp(4)) }
++            addView(TextView(context).apply {
++                setText(titleRes)
++                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
++                setTextColor(Color.WHITE)
++                typeface = Typeface.DEFAULT_BOLD
++            })
++            addView(status)
++            bypassStatus = status
++            setOnClickListener { onClick(status) }
++        }
++    }
++
++    private fun refresh() {
++        bypassStatus?.let { status ->
++            when {
++                ChargeBypassController.isActive() -> status.setText(R.string.quick_action_bypass_on)
++                else -> {
++                    val reason = ChargeBypassController.blockReason(context)
++                    status.setText(if (reason != 0) reason else R.string.quick_action_off)
++                }
++            }
++        }
++    }
++
++    private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
++
++    companion object {
++        private const val TAG = "GameBarQuickActions"
++
++        @Volatile
++        private var instance: QuickActionsOverlay? = null
++
++        fun getInstance(context: Context): QuickActionsOverlay =
++            instance ?: synchronized(this) {
++                instance ?: QuickActionsOverlay(context.applicationContext).also { instance = it }
++            }
++    }
++}
+-- 
+2.56.1
+
