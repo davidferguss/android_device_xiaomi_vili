@@ -6,8 +6,12 @@ Subject: [PATCH] GameBar: Add bypass charging to the quick actions
 Long press opens a panel to run the phone from the charger while the
 battery neither charges nor discharges. The app sets
 sys.gamebar.charge_bypass and init writes night_charging, so it needs no
-access to vendor sysfs. Measured on vili: 0 mA battery current with the
-charger still feeding the phone.
+access to vendor sysfs.
+
+The charger firmware only honours it with a high battery level. Measured
+on vili: at 90% the battery current drops from 4.6 A to about 10 mA while
+the charger feeds the phone; at 72% it keeps charging. The panel says so
+below 80%.
 
 Wired charger only and never below 20%. Charging resumes when unplugged,
 5 minutes after the screen turns off, when the game closes, or if
@@ -15,21 +19,21 @@ GameBar died with bypass on.
 ---
  gamebar.mk                                    |   6 +-
  init/Android.bp                               |   8 +-
- init/init.gamebar.bypass.rc                   |  10 ++
- res/values-es/strings.xml                     |  19 +++
+ init/init.gamebar.bypass.rc                   |  10 +
+ res/values-es/strings.xml                     |  22 +++
  res/values/arrays.xml                         |   2 +
- res/values/strings.xml                        |  12 ++
+ res/values/strings.xml                        |  15 ++
  sepolicy/private/gamebar_app.te               |   3 +
  sepolicy/private/property.te                  |   1 +
  sepolicy/private/property_contexts            |   2 +
  sepolicy/vendor/init.te                       |   3 +
- .../android/gamebar/ChargeBypassController.kt | 148 ++++++++++++++++
+ .../android/gamebar/ChargeBypassController.kt | 164 +++++++++++++++++
  src/com/android/gamebar/GameBar.kt            |  23 ++-
  .../android/gamebar/GameBarMonitorService.kt  |   1 +
  .../android/gamebar/GameBarSettingsScreen.kt  |   5 +-
  src/com/android/gamebar/PresetManager.kt      |   2 +-
- .../android/gamebar/QuickActionsOverlay.kt    | 158 ++++++++++++++++++
- 16 files changed, 394 insertions(+), 9 deletions(-)
+ .../android/gamebar/QuickActionsOverlay.kt    | 171 ++++++++++++++++++
+ 16 files changed, 429 insertions(+), 9 deletions(-)
  create mode 100644 init/init.gamebar.bypass.rc
  create mode 100644 res/values-es/strings.xml
  create mode 100644 sepolicy/private/property.te
@@ -88,10 +92,10 @@ index 0000000..dbb0484
 +    write /sys/class/qcom-battery/night_charging 0
 diff --git a/res/values-es/strings.xml b/res/values-es/strings.xml
 new file mode 100644
-index 0000000..2082c26
+index 0000000..8e8babd
 --- /dev/null
 +++ b/res/values-es/strings.xml
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,22 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!--
 +     SPDX-FileCopyrightText: 2026 davidferguss
@@ -104,7 +108,10 @@ index 0000000..2082c26
 +    <string name="quick_action_bypass">Carga bypass</string>
 +    <string name="quick_action_off">Desactivado</string>
 +    <string name="quick_action_bypass_on">Activado: funciona con el cargador, la batería no se usa</string>
++    <string name="quick_action_bypass_waiting">Activado, pero sigue cargando: solo actúa con la batería alta, desde el 80 % aproximadamente</string>
++    <string name="quick_action_bypass_high_only">Desactivado. Solo actúa con la batería alta, desde el 80 % aproximadamente</string>
 +    <string name="bypass_on">Carga bypass activada</string>
++    <string name="bypass_on_waiting">La carga bypass empezará cuando la batería llegue al 80 % aproximadamente</string>
 +    <string name="bypass_off">Carga bypass desactivada</string>
 +    <string name="bypass_off_game">Carga bypass desactivada: juego cerrado</string>
 +    <string name="bypass_off_screen">Carga bypass desactivada: pantalla apagada 5 minutos</string>
@@ -132,10 +139,10 @@ index 8881f21..5f38595 100644
  
      <!-- Long press timeouts -->
 diff --git a/res/values/strings.xml b/res/values/strings.xml
-index d7ed3c3..11ab08c 100644
+index d7ed3c3..25f041b 100644
 --- a/res/values/strings.xml
 +++ b/res/values/strings.xml
-@@ -162,4 +162,16 @@
+@@ -162,4 +162,19 @@
      <string name="fps_record_empty">No FPS record sessions found</string>
      <string name="fps_record_stats_title">Session Summary</string>
  
@@ -145,7 +152,10 @@ index d7ed3c3..11ab08c 100644
 +    <string name="quick_action_bypass">Bypass charging</string>
 +    <string name="quick_action_off">Off</string>
 +    <string name="quick_action_bypass_on">On: running from the charger, battery on hold</string>
++    <string name="quick_action_bypass_waiting">On, but still charging: it only works with a high battery, about 80% or more</string>
++    <string name="quick_action_bypass_high_only">Off. Only works with a high battery, about 80% or more</string>
 +    <string name="bypass_on">Bypass charging on</string>
++    <string name="bypass_on_waiting">Bypass charging will start when the battery reaches about 80%</string>
 +    <string name="bypass_off">Bypass charging off</string>
 +    <string name="bypass_off_game">Bypass charging off: game closed</string>
 +    <string name="bypass_off_screen">Bypass charging off: screen off for 5 minutes</string>
@@ -189,10 +199,10 @@ index 0000000..85dbc6e
 +allow init vendor_sysfs_battery_supply:file w_file_perms;
 diff --git a/src/com/android/gamebar/ChargeBypassController.kt b/src/com/android/gamebar/ChargeBypassController.kt
 new file mode 100644
-index 0000000..88aa3d7
+index 0000000..ae2dfbb
 --- /dev/null
 +++ b/src/com/android/gamebar/ChargeBypassController.kt
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,164 @@
 +/*
 + * SPDX-FileCopyrightText: 2026 davidferguss
 + * SPDX-License-Identifier: Apache-2.0
@@ -221,6 +231,8 @@ index 0000000..88aa3d7
 + * Safety rules, modelled on the Resurrection Remix bypass charge service:
 + *  - only with a wired charger plugged in, and switched off when unplugged;
 + *  - never below [MIN_LEVEL] percent;
++ *  - below [EFFECTIVE_LEVEL] percent the charger firmware ignores it and keeps
++ *    charging, so the user is told that it waits for a high battery level;
 + *  - charging resumes [SCREEN_OFF_TIMEOUT_MS] after the screen turns off;
 + *  - charging resumes when the GameBar overlay goes away (game closed).
 + */
@@ -229,6 +241,7 @@ index 0000000..88aa3d7
 +    private const val TAG = "GameBarBypass"
 +    private const val PROP = "sys.gamebar.charge_bypass"
 +    const val MIN_LEVEL = 20
++    const val EFFECTIVE_LEVEL = 80
 +    private const val SCREEN_OFF_TIMEOUT_MS = 5 * 60 * 1000L
 +
 +    private val handler = Handler(Looper.getMainLooper())
@@ -276,12 +289,21 @@ index 0000000..88aa3d7
 +        if (plugged and (BatteryManager.BATTERY_PLUGGED_AC or BatteryManager.BATTERY_PLUGGED_USB) == 0) {
 +            return R.string.bypass_not_plugged
 +        }
++        if (levelOf(battery) < MIN_LEVEL) return R.string.bypass_low_battery
++        return 0
++    }
++
++    private fun levelOf(battery: Intent): Int {
 +        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
 +        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-+        if (level < 0 || scale <= 0 || level * 100 / scale < MIN_LEVEL) {
-+            return R.string.bypass_low_battery
-+        }
-+        return 0
++        return if (level < 0 || scale <= 0) -1 else level * 100 / scale
++    }
++
++    /** True while the battery is too low for the charger firmware to honour bypass. */
++    fun isWaitingForLevel(context: Context): Boolean {
++        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
++            ?: return false
++        return levelOf(battery) in 0 until EFFECTIVE_LEVEL
 +    }
 +
 +    /** Toggles bypass and returns the new state. */
@@ -311,7 +333,11 @@ index 0000000..88aa3d7
 +            receiverRegistered = true
 +        }
 +        setProp(true)
-+        Toast.makeText(ctx, R.string.bypass_on, Toast.LENGTH_SHORT).show()
++        if (isWaitingForLevel(ctx)) {
++            Toast.makeText(ctx, R.string.bypass_on_waiting, Toast.LENGTH_LONG).show()
++        } else {
++            Toast.makeText(ctx, R.string.bypass_on, Toast.LENGTH_SHORT).show()
++        }
 +        return true
 +    }
 +
@@ -474,10 +500,10 @@ index a2ca525..a26a5d0 100644
              }
 diff --git a/src/com/android/gamebar/QuickActionsOverlay.kt b/src/com/android/gamebar/QuickActionsOverlay.kt
 new file mode 100644
-index 0000000..68c43fc
+index 0000000..2796fec
 --- /dev/null
 +++ b/src/com/android/gamebar/QuickActionsOverlay.kt
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,171 @@
 +/*
 + * SPDX-FileCopyrightText: 2026 davidferguss
 + * SPDX-License-Identifier: Apache-2.0
@@ -613,10 +639,23 @@ index 0000000..68c43fc
 +    private fun refresh() {
 +        bypassStatus?.let { status ->
 +            when {
-+                ChargeBypassController.isActive() -> status.setText(R.string.quick_action_bypass_on)
++                ChargeBypassController.isActive() -> status.setText(
++                    if (ChargeBypassController.isWaitingForLevel(context)) {
++                        R.string.quick_action_bypass_waiting
++                    } else {
++                        R.string.quick_action_bypass_on
++                    }
++                )
 +                else -> {
 +                    val reason = ChargeBypassController.blockReason(context)
-+                    status.setText(if (reason != 0) reason else R.string.quick_action_off)
++                    status.setText(
++                        when {
++                            reason != 0 -> reason
++                            ChargeBypassController.isWaitingForLevel(context) ->
++                                R.string.quick_action_bypass_high_only
++                            else -> R.string.quick_action_off
++                        }
++                    )
 +                }
 +            }
 +        }
@@ -636,6 +675,3 @@ index 0000000..68c43fc
 +            }
 +    }
 +}
--- 
-2.56.1
-
