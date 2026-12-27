@@ -115,6 +115,7 @@ vendor/lib/libqtigef.so
 vendor/lib/libresampler.so
 vendor/lib/libssrec.so:odm/lib/libssrec.so;MODULE_SUFFIX=_odm
 vendor/lib/libvideoNS.so;DISABLE_CHECKELF
+vendor/lib/soundfx/libmisoundfx.so
 
 # Camera
 vendor/lib64/HDR10plus.so

@@ -1,6 +1,11 @@
 # Audio hardware
 ro.hardware.audio.primary=vili
 
+# MiSound
+# Stock only lets MiSound work on headphones; these let its equalizer reach the speakers.
+ro.vendor.audio.sfx.speaker=true
+ro.vendor.audio.sfx.spk.movie=true
+
 # Bluetooth
 bluetooth.device.default_name=Xiaomi 11T Pro
 
