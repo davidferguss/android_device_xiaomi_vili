@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: davidferguss <175366074+davidferguss@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 12:04:17 -0500
+Subject: [PATCH] MatroskaExtractor: Support AC-3 and E-AC-3 tracks
+
+MP4 and TS files with Dolby audio already play through the Codec2
+decoders, but in MKV files the extractor skips the A_AC3 and A_EAC3
+tracks as not supported and the video plays without sound.
+
+Both carry whole sync frames and need no codec private data, so
+setting the MIME type is enough.
+
+Change-Id: I0b057e67b0dfa38b9571723b0978ef380112ed7b
+---
+ media/module/extractors/mkv/MatroskaExtractor.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/media/module/extractors/mkv/MatroskaExtractor.cpp b/media/module/extractors/mkv/MatroskaExtractor.cpp
+index 10ae07adf3..103cab8827 100644
+--- a/media/module/extractors/mkv/MatroskaExtractor.cpp
++++ b/media/module/extractors/mkv/MatroskaExtractor.cpp
+@@ -2184,6 +2184,10 @@ void MatroskaExtractor::addTracks() {
+                     int32_t bigEndian = !strcmp("A_PCM/INT/BIG", codecID) ? 1: 0;
+                     AMediaFormat_setInt32(meta,
+                             AMEDIAFORMAT_KEY_PCM_BIG_ENDIAN, bigEndian);
++                } else if (!strcmp("A_AC3", codecID)) {
++                    AMediaFormat_setString(meta, AMEDIAFORMAT_KEY_MIME, MEDIA_MIMETYPE_AUDIO_AC3);
++                } else if (!strcmp("A_EAC3", codecID)) {
++                    AMediaFormat_setString(meta, AMEDIAFORMAT_KEY_MIME, MEDIA_MIMETYPE_AUDIO_EAC3);
+                 } else if ((!strcmp("A_MS/ACM", codecID))) {
+                     if ((NULL == codecPrivate) || (codecPrivateSize < 18)) {
+                         ALOGW("unsupported audio: A_MS/ACM has no valid private data: %s, size: %zu",
+-- 
+2.98.0
+
