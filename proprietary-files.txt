@@ -307,6 +307,7 @@ vendor/lib64/libarcsoft_qnnhtp.so
 vendor/lib64/libarcsoft_super_night_raw.so;DISABLE_CHECKELF
 
 # Camera (camerax)
+vendor/lib/libcamxexternalformatutils.so|8694cdce3d369621d82a83446e3d850cb7703049
 vendor/lib64/libcamxexternalformatutils.so
 vendor/lib64/libcamxfacialfeatures.so
 vendor/lib64/libcamxfdalgo.so
