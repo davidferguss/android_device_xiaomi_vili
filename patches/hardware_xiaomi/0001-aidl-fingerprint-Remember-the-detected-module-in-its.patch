@@ -1,0 +1,67 @@
+From 000f45b77fc7e93f0d274358c566c339840301d2 Mon Sep 17 00:00:00 2001
+From: davidferguss <175366074+davidferguss@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 09:05:43 -0500
+Subject: [PATCH] aidl: fingerprint: Remember the detected module in its own
+ property
+
+Builds without support for ro.vendor.fingerprint.modules save the first
+module that opens in persist.vendor.sys.fp.vendor, and on Goodix units of
+vili that can be fpc. After an update that value was tried first, so the
+order set by the device had no effect. Other ROMs write that property too.
+
+Keep writing it, because IFAA reads it, but remember the module in
+persist.vendor.fingerprint.module.
+---
+ aidl/fingerprint/Fingerprint.cpp | 14 +++++++++++---
+ 1 file changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/aidl/fingerprint/Fingerprint.cpp b/aidl/fingerprint/Fingerprint.cpp
+index 1381b96..bde6330 100644
+--- a/aidl/fingerprint/Fingerprint.cpp
++++ b/aidl/fingerprint/Fingerprint.cpp
+@@ -42,13 +42,19 @@ static const fingerprint_hal_t kModules[] = {
+         {"goodix_fod"}, {"goodix_fod6"}, {"jiiov"},   {"silead"}, {"syna"},
+ };
+ 
++/*
++ * Module detected on a previous boot. Kept apart from persist.vendor.sys.fp.vendor, which other
++ * ROMs and older builds also write and may hold the wrong module.
++ */
++static constexpr char kDetectedModuleProp[] = "persist.vendor.fingerprint.module";
++
+ /*
+  * Order in which the legacy HAL modules are probed.
+  *
+  * - ro.vendor.fingerprint.modules (comma separated, e.g. "goodix,fpc") replaces kModules.
+  *   Needed on devices that ship more than one sensor vendor with the same blobs, where
+  *   opening the wrong module may succeed (e.g. vili: fpc opens on Goodix units).
+- * - The module detected on a previous boot (persist.vendor.sys.fp.vendor) is tried first,
++ * - The module detected on a previous boot (kDetectedModuleProp) is tried first,
+  *   so the sensor is only probed on the first boot.
+  */
+ std::vector<std::string> getModuleProbeOrder() {
+@@ -62,8 +68,8 @@ std::vector<std::string> getModuleProbeOrder() {
+         for (auto& [module] : kModules) modules.push_back(module);
+     }
+ 
+-    const std::string detected = GetProperty("persist.vendor.sys.fp.vendor", "");
+-    if (!detected.empty() && detected != "none") {
++    const std::string detected = GetProperty(kDetectedModuleProp, "");
++    if (!detected.empty()) {
+         std::stable_partition(modules.begin(), modules.end(), [&](const std::string& m) {
+             return ::android::base::Split(m, ":")[0] == detected;
+         });
+@@ -105,11 +111,13 @@ Fingerprint::Fingerprint(std::shared_ptr<FingerprintConfig> config) : mConfig(st
+             ALOGI("Opened fingerprint HAL, class: %s, module_id: %s", class_name.c_str(),
+                   class_module_id.c_str());
+             SetProperty("persist.vendor.sys.fp.vendor", class_name);
++            SetProperty(kDetectedModuleProp, class_name);
+             break;
+         }
+         if (!mDevice) {
+             ALOGE("Can't open any fingerprint HAL module");
+             SetProperty("persist.vendor.sys.fp.vendor", "none");
++            SetProperty(kDetectedModuleProp, "");
+         }
+     }
+ 
