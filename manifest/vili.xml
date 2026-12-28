@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest to build SkylineUI 17 for the Xiaomi 11T Pro (vili).
+  Copy it to .repo/local_manifests/vili.xml and run "repo sync".
+-->
+<manifest>
+  <!-- Device trees -->
+  <project path="device/xiaomi/vili" name="davidferguss/android_device_xiaomi_vili" remote="github" revision="refs/heads/skylineui-A17" />
+  <project path="device/xiaomi/sm8350-common" name="davidferguss/android_device_xiaomi_sm8350-common" remote="github" revision="refs/heads/skylineui-A17" />
+
+  <!-- Vendor trees -->
+  <project path="vendor/xiaomi/vili" name="davidferguss/vendor_xiaomi_vili" remote="github" revision="refs/heads/skylineui-A17" clone-depth="1" />
+  <project path="vendor/xiaomi/sm8350-common" name="davidferguss/proprietary_vendor_xiaomi_sm8350-common" remote="github" revision="refs/heads/skylineui-A17" clone-depth="1" />
+  <project path="vendor/xiaomi/camera" name="davidferguss/proprietary_vendor_xiaomi_camera" remote="github" revision="refs/heads/skylineui-A17" clone-depth="1" />
+
+  <!-- Firmware OS1.0.22.0.UKDMIXM, included in the ZIP (it uses Git LFS) -->
+  <project path="vendor/xiaomi/vili-firmware" name="0mar99/vendor-xiaomi-vili-firmware" remote="gitlab" revision="a2314c97373103b097605ea5f5d5830f492509cb" upstream="main" clone-depth="1" />
+
+  <!-- Hardware. This branch reads ro.vendor.fingerprint.modules, set in vendor.prop. -->
+  <project path="hardware/xiaomi" name="davidferguss/android_hardware_xiaomi" remote="github" revision="refs/heads/pixel17" />
+
+  <!-- Dolby, which replaces the PixelOS Dolby app -->
+  <project path="vendor/sony/dolby" name="davidferguss/proprietary_vendor_sony_dolby" remote="github" revision="refs/heads/skylineui-A17" />
+  <project path="packages/apps/LunarisDolby" name="davidferguss/android_packages_apps_LunarisDolby" remote="github" revision="refs/heads/skylineui-A17" />
+  <remove-project name="PixelOS-AOSP/android_packages_apps_DolbyAtmos" />
+
+  <!-- GameBar, at the revision patches/packages_apps_GameBar is made for -->
+  <project path="packages/apps/GameBar" name="0mar99/packages_apps_GameBar" remote="github" revision="e99f8cb5d2136441f6ad33080db46e353a19da7a" upstream="lineage-24.0" />
+
+  <!-- Kernel -->
+  <project path="kernel/xiaomi/sm8350" name="davidferguss/android_kernel_xiaomi_sm8350" remote="github" revision="refs/heads/skylineui-A17" clone-depth="1" />
+</manifest>
